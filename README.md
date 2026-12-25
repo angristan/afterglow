@@ -12,14 +12,14 @@ Afterglow runs locally. It samples the display with [ScreenCaptureKit](https://d
 
 ## Performance
 
-Afterglow and [Philips Hue Sync](https://www.philips-hue.com/en-us/explore-hue/propositions/entertainment/sync-with-pc) each streamed to the same eight-channel entertainment area on an M2 Mac. Both runs used the same moving gradient.
+In this test, Afterglow used **56% less CPU time** and **87% less memory** than [Philips Hue Sync](https://www.philips-hue.com/en-us/explore-hue/propositions/entertainment/sync-with-pc).
 
-| App | Mean CPU (% of one core) | Median memory footprint |
-| --- | ---: | ---: |
-| Afterglow | 2.79% | 42.5 MiB |
-| Hue Sync 1.13.1fc83 | 6.37% | 338.4 MiB |
+| Main process | Afterglow | Hue Sync 1.13.1fc83 | Hue Sync ÷ Afterglow |
+| --- | ---: | ---: | ---: |
+| Mean CPU (% of one core) | 2.79% | 6.37% | **2.28×** |
+| Median memory footprint | 42.5 MiB | 338.4 MiB | **7.96×** |
 
-Each row covers one 30-second run of the app’s main process. The apps used their own update rates. The test didn’t measure color accuracy or latency. [See the settings and repeat the benchmark](Benchmarks/README.md).
+Each app ran once for 30 seconds on the same M2 Mac, syncing a moving gradient to the same eight-channel Hue area. Each used its own update rate. The test didn’t measure color accuracy or latency. [See the settings and repeat the benchmark](Benchmarks/README.md).
 
 ## Build and run
 
