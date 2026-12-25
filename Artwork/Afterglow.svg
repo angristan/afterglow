@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Afterglow</title>
+  <defs>
+    <path id="tile" d="M512 100H370C272 100 216 110 165 161S100 273 100 370V654C100 751 114 812 165 863S272 924 370 924H654C752 924 808 914 859 863S924 751 924 654V370C924 273 910 212 859 161S752 100 654 100Z"/>
+    <clipPath id="mask"><use href="#tile"/></clipPath>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#241454"/>
+      <stop offset=".44" stop-color="#66218e"/>
+      <stop offset=".66" stop-color="#fb477f"/>
+      <stop offset="1" stop-color="#231340"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#fff28a"/>
+      <stop offset=".48" stop-color="#ff7456"/>
+      <stop offset=".71" stop-color="#ff2877" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#ac1c98" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffdd5"/>
+      <stop offset=".41" stop-color="#ffdc66"/>
+      <stop offset=".69" stop-color="#ff8853"/>
+      <stop offset="1" stop-color="#ff397d"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1="0" x2=".95" y1=".15" y2=".75">
+      <stop stop-color="#8d50fa"/>
+      <stop offset=".6" stop-color="#5327b6"/>
+      <stop offset="1" stop-color="#281866"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="1" x2=".05" y1=".2" y2=".65">
+      <stop stop-color="#7231de"/>
+      <stop offset=".53" stop-color="#36198f"/>
+      <stop offset="1" stop-color="#160f40"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#ab78ff"/>
+      <stop offset=".33" stop-color="#ff69ac"/>
+      <stop offset=".55" stop-color="#ffe89c"/>
+      <stop offset=".76" stop-color="#ff69b8"/>
+      <stop offset="1" stop-color="#a072ff"/>
+    </linearGradient>
+    <linearGradient id="night" x2=".12" y2="1">
+      <stop stop-color="#321c83"/>
+      <stop offset="1" stop-color="#110b30"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".48"/>
+      <stop offset=".5" stop-color="#fad9ff" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#9f88ff" stop-opacity=".32"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+  </defs>
+  <use href="#tile" transform="translate(0 13)" filter="url(#shadow)" fill="#13072a" opacity=".34"/>
+  <g clip-path="url(#mask)">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <circle cx="512" cy="520" r="459" fill="url(#aura)"/>
+    <circle cx="512" cy="501" r="221" fill="url(#sun)"/>
+    <path d="M64 487C342 425 526 766 960 549V972H64Z" fill="url(#ridge)" stroke="url(#edge)" stroke-width="8"/>
+    <path d="M64 692C411 821 684 411 960 505V964H64Z" fill="url(#wave)" stroke="url(#edge)" stroke-width="13"/>
+    <path d="M65 633C394 543 601 825 959 660V966H65Z" fill="url(#night)" stroke="url(#edge)" stroke-width="7"/>
+    <use href="#tile" fill="none" stroke="url(#rim)" stroke-width="10"/>
+  </g>
+</svg>
