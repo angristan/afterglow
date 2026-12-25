@@ -10,7 +10,7 @@ printf '%s\n' '["AppIntent"]' > .build/actions.protocols
 printf '%s\n' "$PWD/.build/actions.swiftconstvalues" > .build/actions.constlist
 swiftc -typecheck -whole-module-optimization -parse-as-library -swift-version 6 \
     -module-name Afterglow -target "$triple" -I "$bin" -I "$bin/Modules" \
-    -const-gather-protocols-list .build/actions.protocols \
+    -Xfrontend -const-gather-protocols-file -Xfrontend .build/actions.protocols \
     -emit-const-values-path .build/actions.swiftconstvalues "$PWD"/Sources/Afterglow/*.swift
 
 options=()
