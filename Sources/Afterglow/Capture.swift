@@ -1,5 +1,6 @@
 import AfterglowCore
-import ScreenCaptureKit
+// The macOS 15 SDK lacks Sendable annotations for SCShareableContent.
+@preconcurrency import ScreenCaptureKit
 import Synchronization
 
 final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, Sendable {
