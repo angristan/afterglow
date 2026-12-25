@@ -26,11 +26,13 @@ struct Preferences: View {
                 Section {
                     Toggle("Launch at login", isOn: Binding(get: {
                         mac.loginStatus == .enabled || mac.loginStatus == .requiresApproval
-                    }, set: mac.setLogin))
+                    }, set: { mac.setLogin($0) }))
                     if mac.loginStatus == .requiresApproval {
                         Button("Approve in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                     }
-                    Toggle("Toggle sync with ⌃⌥⌘S", isOn: Binding(get: { mac.shortcutEnabled }, set: mac.setShortcut))
+                    Toggle("Toggle sync with ⌃⌥⌘S", isOn: Binding(
+                        get: { mac.shortcutEnabled }, set: { mac.setShortcut($0) }
+                    ))
                     Text("In Shortcuts, search for Afterglow to start, stop, or toggle sync.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
