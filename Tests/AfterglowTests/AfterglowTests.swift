@@ -68,6 +68,18 @@ private let area = UUID(uuidString: "abcdef01-0000-4000-8000-0123456789ab")!
     #expect(legacy.name == "Studio")
 }
 
+@Test func selectionDoesNotSwitchRoomsSilently() throws {
+    func room() throws -> Area {
+        let json = #"{"id":"\#(UUID())","name":"Room","status":"inactive","channels":[]}"#
+        return try JSONDecoder().decode(Area.self, from: Data(json.utf8))
+    }
+    let office = try room(), bedroom = try room()
+    #expect(Area.preferredID(saved: nil, available: [office]) == office.id)
+    #expect(Area.preferredID(saved: nil, available: [office, bedroom]) == nil)
+    #expect(Area.preferredID(saved: office.id, available: [bedroom, office]) == office.id)
+    #expect(Area.preferredID(saved: office.id, available: [bedroom]) == nil)
+}
+
 @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERGLOW_DTLS_TEST"] != nil))
 func loopbackDTLS() async throws {
     let key = "0123456789abcdef0123456789abcdef"

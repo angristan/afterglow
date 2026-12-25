@@ -4,6 +4,8 @@ import Observation
 
 @MainActor @Observable
 final class Session {
+    enum Activity { case idle, preview, sync, test }
+
     var address = UserDefaults.standard.string(forKey: "bridge") ?? "" {
         didSet {
             guard oldValue != address else { return }
@@ -11,6 +13,7 @@ final class Session {
             credentials = nil
             areas = []
             selected = nil
+            failed = false
             status = "Connect to the bridge."
         }
     }
@@ -18,41 +21,73 @@ final class Session {
     var identity: (id: String, fingerprint: String)?
     private var credentials: Credentials?
     var areas: [Area] = []
-    var selected: UUID?
-    var display = CGMainDisplayID()
-    var brightness: Float = 0.65
-    var responsiveness: Float = 0.4
-    var status = "Ready to preview."
+    var selected: UUID? {
+        didSet {
+            if let selected { UserDefaults.standard.set(selected.uuidString, forKey: "area.\(address)") }
+        }
+    }
+    var display = CGDirectDisplayID(UserDefaults.standard.integer(forKey: "display")) {
+        didSet { UserDefaults.standard.set(Int(display), forKey: "display") }
+    }
+    var brightness: Float = UserDefaults.standard.object(forKey: "brightness") as? Float ?? 0.65 {
+        didSet { UserDefaults.standard.set(brightness, forKey: "brightness") }
+    }
+    var responsiveness: Float = UserDefaults.standard.object(forKey: "response") as? Float ?? 0.4 {
+        didSet { UserDefaults.standard.set(responsiveness, forKey: "response") }
+    }
+    var status = ""
+    private(set) var failed = false
     let preview = SwatchPreview()
     private(set) var busy = false
-    private(set) var running = false
+    private(set) var activity = Activity.idle
+    var running: Bool { activity != .idle }
+    var area: Area? { areas.first { $0.id == selected } }
+    var setupOpen = false
     private var task: Task<Void, Never>?
     private var transport: EntertainmentStream?
+
+    init() {
+        if display == 0 { display = CGMainDisplayID() }
+    }
+
+    func reconnect() {
+        guard !address.isEmpty else { return }
+        perform { try await self.connect() }
+    }
 
     func perform(_ operation: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy = true
+        failed = false
         task = Task {
             defer {
                 busy = false
-                running = false
+                activity = .idle
                 preview.clear()
                 task = nil
             }
             do { try await operation() }
             catch is CancellationError { status = "Stopped." }
-            catch { status = error.localizedDescription }
+            catch {
+                if Task.isCancelled && (error as? URLError)?.code == .cancelled {
+                    status = "Stopped."
+                } else {
+                    failed = true
+                    status = error.localizedDescription
+                }
+            }
         }
     }
 
     func discover() async throws {
         status = "Looking for Hue Bridges…"
         discovered = try await Discovery().find()
-        if let first = discovered.first { address = first }
+        if let first = discovered.first, !discovered.contains(address) { address = first }
         status = discovered.isEmpty ? "No bridge found. Enter its IP address." : "Check the address and connect."
     }
 
     func connect(repair: Bool = false) async throws {
+        address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         status = "Connecting…"
         let bridge = try Bridge(address: address)
         areas = []
@@ -60,7 +95,7 @@ final class Session {
         credentials = repair ? nil : try Keychain.read(address)
         if credentials == nil {
             identity = try await bridge.identify()
-            status = "Check the bridge ID, press its link button, then choose Pair."
+            status = "Ready to pair."
         } else {
             try await loadAreas(bridge)
         }
@@ -81,8 +116,13 @@ final class Session {
         guard let credentials else { return }
         areas = try await bridge.areas(credentials).filter { !$0.channels.isEmpty }
         UserDefaults.standard.set(address, forKey: "bridge")
-        if !areas.contains(where: { $0.id == selected }) { selected = areas.first?.id }
-        status = areas.isEmpty ? "Create an entertainment area in the Hue app, then reconnect." : "Connected."
+        let saved = UserDefaults.standard.string(forKey: "area.\(address)").flatMap(UUID.init(uuidString:))
+        selected = Area.preferredID(saved: saved, available: areas)
+        if areas.isEmpty {
+            status = "Create an entertainment area in the Hue app, then reconnect."
+        } else {
+            status = "Connected."
+        }
     }
 
     func stop() {
@@ -96,9 +136,10 @@ final class Session {
     }
 
     func start(preview: Bool) async throws {
-        running = true
+        activity = preview ? .preview : .sync
         status = "Starting capture…"
-        let area = areas.first { $0.id == selected }
+        let area = self.area
+        guard preview || area != nil else { throw Problem("Choose an entertainment area first.") }
         let channels = area?.channels ?? [-1, 0, 1].enumerated().map {
             Channel(id: UInt8($0.offset), position: .init(x: Float($0.element), y: 0, z: 0))
         }
@@ -122,10 +163,10 @@ final class Session {
     }
 
     func testLights() async throws {
-        guard let area = areas.first(where: { $0.id == selected }), let credentials else {
+        guard let area, let credentials else {
             throw Problem("Select an area first.")
         }
-        running = true
+        activity = .test
         status = "Connecting to \(area.name)…"
         try await sync(nil, area: area, keys: credentials)
         status = "Light test complete."

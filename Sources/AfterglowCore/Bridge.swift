@@ -9,6 +9,12 @@ public struct Area: Decodable, Identifiable, Sendable {
     public let status: String
     public let channels: [Channel]
 
+    // A missing area or a change in bridge ordering must never redirect lights.
+    public static func preferredID(saved: UUID?, available: [Area]) -> UUID? {
+        if let saved { return available.contains { $0.id == saved } ? saved : nil }
+        return available.count == 1 ? available.first?.id : nil
+    }
+
     public init(from decoder: Decoder) throws {
         struct Metadata: Decodable { let name: String }
         enum Keys: CodingKey { case id, metadata, name, status, channels }
