@@ -2,16 +2,21 @@ import AfterglowCore
 // The macOS 15 SDK lacks Sendable annotations for SCShareableContent.
 @preconcurrency import ScreenCaptureKit
 import Synchronization
+import IOKit.ps
 
 final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, Sendable {
-    private let sampler: ColorSampler
+    private let sampler: ColorSampler?
+    private let detectBars: Bool
+    // The editor can move anchors even when ScreenCaptureKit has no new frame.
+    let editorFrame = Mutex<(data: Data, stride: Int)?>(nil)
     private let width, height: Int
     let latest = Mutex<Result<[RGB], Problem>?>(nil)
 
-    init(width: Int, height: Int, channels: [Channel]) {
+    init(width: Int, height: Int, channels: [Channel]?, detectBars: Bool, preferEdges: Bool) {
         self.width = width
         self.height = height
-        sampler = ColorSampler(width: width, height: height, channels: channels)
+        self.detectBars = detectBars
+        sampler = channels.map { ColorSampler(width: width, height: height, channels: $0, preferEdges: preferEdges) }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
@@ -35,7 +40,8 @@ final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
         guard let address = CVPixelBufferGetBaseAddress(buffer) else { return }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         let bytes = UnsafeRawBufferPointer(start: address, count: stride * height)
-        let colors = sampler.sample(bgra: bytes, bytesPerRow: stride)
+        let colors = sampler?.sample(bgra: bytes, bytesPerRow: stride, detectBars: detectBars) ?? []
+        if sampler == nil { editorFrame.withLock { $0 = (Data(bytes), stride) } }
         latest.withLock {
             if case .failure = $0 { return }
             $0 = .success(colors)
@@ -47,8 +53,14 @@ final class FrameReceiver: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
 final class Capture {
     private let receiver: FrameReceiver
     private let stream: SCStream
+    private let configuration: SCStreamConfiguration
+    private let editor: Bool
+    private var cadence = CaptureCadence()
+    private var nextPowerCheck = ContinuousClock.now
+    private var battery = false
+    private(set) var interval = 40
 
-    init(displayID: CGDirectDisplayID, channels: [Channel]) async throws {
+    init(displayID: CGDirectDisplayID, channels: [Channel]?, detectBars: Bool, preferEdges: Bool = false) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
             throw Problem("Select an available display.")
@@ -58,14 +70,17 @@ final class Capture {
         let config = SCStreamConfiguration()
         config.width = 256
         config.height = 144
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        editor = channels == nil
+        config.minimumFrameInterval = CMTime(value: 1, timescale: editor ? 10 : 30)
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         config.captureDynamicRange = .SDR
         config.queueDepth = 3
         config.showsCursor = false
         config.capturesAudio = false
-        receiver = FrameReceiver(width: config.width, height: config.height, channels: channels)
+        configuration = config
+        receiver = FrameReceiver(width: config.width, height: config.height, channels: channels,
+                                 detectBars: detectBars, preferEdges: preferEdges)
         stream = SCStream(filter: filter, configuration: config, delegate: receiver)
         try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: DispatchQueue(label: "Afterglow.Frames"))
     }
@@ -86,6 +101,28 @@ final class Capture {
 
     func colors() throws -> [RGB]? {
         try receiver.latest.withLock { try $0?.get() }
+    }
+
+    func editorColors(using sampler: ColorSampler, detectBars: Bool) throws -> [RGB]? {
+        _ = try colors()
+        guard let frame = receiver.editorFrame.withLock({ $0 }) else { return nil }
+        return frame.data.withUnsafeBytes { sampler.sample(bgra: $0, bytesPerRow: frame.stride, detectBars: detectBars) }
+    }
+
+    func adapt(to colors: [RGB]) async {
+        let now = ContinuousClock.now
+        if now >= nextPowerCheck {
+            if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() {
+                battery = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? == kIOPSBatteryPowerValue
+            }
+            battery = battery || ProcessInfo.processInfo.isLowPowerModeEnabled
+            nextPowerCheck = now + .seconds(5)
+        }
+        let fps = cadence.framesPerSecond(colors: colors, battery: battery, editor: editor, now: now)
+        interval = max(40, 1000 / Int(fps))
+        guard configuration.minimumFrameInterval.timescale != fps else { return }
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: fps)
+        try? await stream.updateConfiguration(configuration)
     }
 
     func stop() async { try? await stream.stopCapture() }

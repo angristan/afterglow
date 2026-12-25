@@ -6,7 +6,7 @@ struct SetupView: View {
     }
 
     @Bindable var session: Session
-    let close: () -> Void
+    let close: (Bool) -> Void
     @AppStorage("requestedScreenAccess") private var requestedAccess = false
     @State private var step: Step = .welcome
     @State private var authorized = false
@@ -90,7 +90,7 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Choose a display and allow screen recording.", systemImage: "display")
                 Label("Connect a Hue Bridge on your local network.", systemImage: "network")
-                Label("Select an entertainment area from the Hue app.", systemImage: "lightbulb.2")
+                Label("Choose or create an entertainment area.", systemImage: "lightbulb.2")
             }
             .labelStyle(.titleAndIcon).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(18)
@@ -145,9 +145,9 @@ struct SetupView: View {
                     ForEach(session.discovered, id: \.self) { Text($0).tag($0) }
                 }.disabled(session.busy)
             }
-            if !session.address.isEmpty && (session.failed || !session.areas.isEmpty) {
+            if !session.address.isEmpty && (session.failed || session.connected) {
                 HStack {
-                    if !session.areas.isEmpty {
+                    if session.connected {
                         Button("Refresh Areas") { connect() }
                     }
                     Button("Pair Again…") { connect(repair: true) }
@@ -159,7 +159,7 @@ struct SetupView: View {
     private var lights: some View {
         VStack(spacing: 18) {
             symbol("lightbulb.2")
-            title("Choose your lights", "Select an entertainment area. Afterglow uses the positions you set in the Hue app.")
+            title("Choose your lights", "Select an entertainment area. You can change the light positions later in Edit Layout.")
             AreaPicker(session: session).disabled(session.busy)
             Button("Test Lights") {
                 session.perform { try await session.testLights() }
@@ -178,7 +178,7 @@ struct SetupView: View {
                 Image(nsImage: MenuIcon.resting)
                 Text("Find Afterglow in your menu bar.").font(.headline)
             }
-            Text("Choose Start Sync to control your lights, or Preview to see the colors first. Closing the menu leaves syncing on. Choose Stop Sync to end screen capture.")
+            Text("Choose Open Afterglow to preview colors or edit your layout. Start Sync keeps running when you close the window. Choose Stop Sync to end screen capture.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
     }
@@ -214,6 +214,8 @@ struct SetupView: View {
                 }
             } else if !session.areas.isEmpty {
                 Button("Continue") { step = .lights }
+            } else if session.connected {
+                Button("New Area…") { finishSetup(createArea: true) }
             } else {
                 Button("Connect") { connect() }.disabled(session.address.isEmpty)
             }
@@ -232,9 +234,13 @@ struct SetupView: View {
     }
 
     private func complete() {
+        finishSetup(createArea: false)
+    }
+
+    private func finishSetup(createArea: Bool) {
         requestedAccess = false
         UserDefaults.standard.set(true, forKey: "setupComplete")
-        close()
+        close(createArea)
     }
 
     private func refreshAccess() {

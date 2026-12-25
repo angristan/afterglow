@@ -1,4 +1,4 @@
-import AfterglowCore
+@testable import AfterglowCore
 import Foundation
 import Network
 import Testing
@@ -66,6 +66,62 @@ private let area = UUID(uuidString: "abcdef01-0000-4000-8000-0123456789ab")!
     let legacyName = sample.replacingOccurrences(of: #""metadata":{"name":"Office"}"#, with: #""name":"Studio""#)
     let legacy = try JSONDecoder().decode(Area.self, from: Data(legacyName.utf8))
     #expect(legacy.name == "Studio")
+}
+
+@Test func stripPathsFollowSegmentsAcrossInterleavedChannels() throws {
+    let json = """
+        [
+          {"channel_id":7,"position":{"x":0,"y":0,"z":1},"members":[{"service":{"rid":"a"},"index":1}]},
+          {"channel_id":8,"position":{"x":0,"y":0,"z":0},"members":[{"service":{"rid":"b"},"index":0}]},
+          {"channel_id":2,"position":{"x":1,"y":0,"z":1},"members":[{"service":{"rid":"a"},"index":2}]},
+          {"channel_id":4,"position":{"x":0,"y":0,"z":0},"members":[{"service":{"rid":"c"},"index":0}]},
+          {"channel_id":6,"position":{"x":-1,"y":0,"z":1},"members":[{"service":{"rid":"a"},"index":0}]},
+          {"channel_id":3,"position":{"x":1,"y":0,"z":0},"members":[{"service":{"rid":"b"},"index":1}]},
+          {"channel_id":1,"position":{"x":1,"y":0,"z":0},"members":[{"service":{"rid":"c"},"index":2}]},
+          {"channel_id":5,"position":{"x":1,"y":0,"z":0}}
+        ]
+        """
+    let decoded = try JSONDecoder().decode([Channel].self, from: Data(json.utf8))
+    let paths = LightLayout(channels: decoded).paths
+    let ids = paths.map { path in path.map { decoded[$0.colorIndex].channel_id } }
+    #expect(ids.contains([8, 3]))
+    #expect(ids.contains([6, 7, 2]))
+    #expect(ids.filter { $0.count == 1 }.flatMap { $0 }.sorted() == [1, 4, 5])
+}
+
+@Test func sharedColorsKeepIndependentLightPositions() throws {
+    let json = """
+        {"id":"\(area)","name":"Room","status":"inactive",
+         "channels":[
+          {"channel_id":9,"position":{"x":-1,"y":0,"z":1},"members":[
+              {"service":{"rid":"a"},"index":0},{"service":{"rid":"b"},"index":1},
+              {"service":{"rid":"b"},"index":0},{"service":{"rid":"c"},"index":0}]},
+          {"channel_id":2,"position":{"x":1,"y":0,"z":1},"members":[{"service":{"rid":"a"},"index":1}]},
+          {"channel_id":7,"position":{"x":0,"y":1,"z":0},"members":[{"service":{"rid":"b"},"index":2}]}
+         ],"locations":{"service_locations":[
+            {"service":{"rid":"c"},"position":{"x":0,"y":0,"z":-1}},
+            {"service":{"rid":"b"},"positions":[{"x":1,"y":1,"z":0},{"x":1,"y":-1,"z":0}]},
+            {"service":{"rid":"a"},"positions":[{"x":0,"y":0,"z":0}]}
+         ]}}
+        """
+    let parsed = try JSONDecoder().decode(Area.self, from: Data(json.utf8))
+    let paths = parsed.layout.paths
+    #expect(paths.map { $0.map(\.colorIndex) } == [[0, 1], [0, 0, 2], [0]])
+    let devices = """
+        {"errors":[],"data":[
+          {"metadata":{"name":"Lamp"},"services":[{"rtype":"entertainment","rid":"c"}]},
+          {"metadata":{"name":"Shelf"},"services":[{"rtype":"light","rid":"other"},{"rtype":"entertainment","rid":"b"}]},
+          {"metadata":{"name":"Desk"},"services":[{"rtype":"entertainment","rid":"a"}]}
+        ]}
+        """
+    let names = try Bridge.devices(from: Data(devices.utf8)).compactMapValues(\.name)
+    #expect(paths.compactMap { $0.first?.serviceID.flatMap { names[$0] } } == ["Desk", "Shelf", "Lamp"])
+    let across = try #require(paths.first { $0.count == 2 })
+    #expect(across.map(\.position.x) == [-1, 1])
+    let depth = try #require(paths.first { $0.count == 3 })
+    #expect(depth.map(\.position.y) == [1, 0, -1])
+    #expect(depth.allSatisfy { $0.position.x == 1 })
+    #expect(paths.last?.first?.position.z == -1)
 }
 
 @Test func selectionDoesNotSwitchRoomsSilently() throws {

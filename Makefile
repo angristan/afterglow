@@ -9,6 +9,7 @@ app: .build/Afterglow.icns
 	cp Info.plist "$(APP)/Contents/"
 	cp "$$(swift build -c release --show-bin-path)/Afterglow" "$(APP)/Contents/MacOS/Afterglow.new"
 	mv "$(APP)/Contents/MacOS/Afterglow.new" "$(APP)/Contents/MacOS/Afterglow"
+	bash Scripts/intents.sh "$(APP)"
 	codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" "$(APP)"
 	codesign --verify --strict "$(APP)"
 
