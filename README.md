@@ -1,16 +1,29 @@
 <p align="center">
-  <img src="Artwork/Afterglow.png" width="132" alt="Afterglow: a golden sun behind violet hills">
+  <img src="Artwork/Afterglow.png" width="100" alt="Afterglow">
 </p>
 
 # Afterglow
 
-Afterglow is a macOS menu bar app that matches Philips Hue lights to the colors on your display. It uses each light’s position in your entertainment area, so a sunset on the left side of the screen can light up the left side of your room.
+Afterglow syncs Philips Hue lights with your Mac’s display. Each lamp or strip segment follows the colors near its position in the room. You can start sync from the menu bar, adjust individual lights, and edit your Hue entertainment areas in 3D.
 
-The app runs locally. It uses [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit) to sample the display and streams colors to your Hue Bridge over DTLS. It keeps frames in memory, captures no audio, and stores bridge credentials in Keychain.
+<img src="Docs/Screenshots/main.png" width="864" alt="Afterglow syncing a sample studio with two gradient strips and three lamps">
+
+Afterglow runs locally. It samples the display with [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit), keeps frames in memory, and sends colors to your Hue Bridge over DTLS. It captures no audio. Bridge credentials stay in Keychain.
+
+## Performance
+
+Afterglow and [Philips Hue Sync](https://www.philips-hue.com/en-us/explore-hue/propositions/entertainment/sync-with-pc) each streamed to the same eight-channel entertainment area on an M2 Mac. Both runs used the same moving gradient.
+
+| App | Mean CPU (% of one core) | Median memory footprint |
+| --- | ---: | ---: |
+| Afterglow | 2.79% | 42.5 MiB |
+| Hue Sync 1.13.1fc83 | 6.37% | 338.4 MiB |
+
+Each row covers one 30-second run of the app’s main process. The apps used their own update rates. The test didn’t measure color accuracy or latency. [See the settings and repeat the benchmark](Benchmarks/README.md).
 
 ## Build and run
 
-You need macOS 15 or later and Xcode with Swift 6. To control lights, you also need a Hue Bridge on your local network and an entertainment area configured in the Hue app.
+You need macOS 15 or later and Xcode with Swift 6. Afterglow has no third-party runtime dependencies.
 
 ```sh
 git clone git@github.com:angristan/afterglow.git
@@ -19,34 +32,56 @@ make app
 open .build/Afterglow.app
 ```
 
-`make app` uses your Apple Development certificate so macOS can recognize the app across rebuilds. If you have multiple certificates, set `SIGN_IDENTITY` to the one you want. Without a certificate, use `make app SIGN_IDENTITY=-`. With ad hoc signing, macOS may ask you to grant screen recording again after a rebuild.
+`make app` signs with your Apple Development certificate so macOS can recognize Afterglow across rebuilds. Set `SIGN_IDENTITY` to choose a specific certificate. If you have none, use `make app SIGN_IDENTITY=-`. With ad hoc signing, macOS may ask for Screen Recording permission again after a rebuild.
 
-## First launch
+## Start syncing
 
-1. Select the display you want to sample. Grant Screen Recording permission when prompted. If macOS asks, quit and reopen the app.
-2. Click **Find Bridges** and allow local network access. If discovery misses your bridge, enter its private IPv4 address and click **Connect**.
-3. Check the bridge ID against the label on your bridge. Press the physical link button and click **Pair Bridge**. Afterglow pins the certificate it saw during setup. Pair only on a trusted network.
-4. Choose an entertainment area. **Test Lights** sends red, green and blue for about one second each at up to 25% brightness. Stop any other app syncing that area before testing.
+<img align="right" src="Docs/Screenshots/menu.png" width="290" alt="Menu bar panel showing live strip colors, the Movies preset, brightness, and transition speed">
 
-You can choose **Set Up Later** and use **Preview** without a bridge. To return to setup, click the monitor in the menu bar and choose **… → Set Up Afterglow**.
+1. Choose a display and allow Screen Recording. If macOS asks, quit and reopen Afterglow.
+2. Click **Find Bridges** and allow local network access. You can also enter the bridge’s private IPv4 address.
+3. Check the bridge ID against its label. Press the physical link button, then click **Pair Bridge**. Pair on a trusted network: Afterglow pins the certificate it sees during setup.
+4. Choose an entertainment area or create one with **New Area**. **Test Lights** cycles through red, green, and blue at up to 25% brightness.
+5. Click **Start Sync**. Closing the menu or window leaves sync running. **Stop Sync** releases the area. Sleep stops the session.
 
-## Everyday controls
+To try Afterglow without a bridge, choose **Set Up Later** and **Preview Only**. The map shows eight sample zones. Some streaming services block playback while screen capture is active, including during preview.
 
-- **Preview** shows the colors without changing your lights. **Start Sync** sends them to your selected area. The menu bar monitor lights up while either is active.
-- **Brightness** limits light output. Increase **Response** for faster changes or lower it for smoother transitions.
-- Closing the menu leaves sync running. **Stop Sync** ends screen capture and releases the area. Some streaming services block playback during capture, even in Preview.
-- Afterglow remembers your bridge, area, display, and slider settings. It reconnects on launch and waits for you to start syncing. Sleep stops the session.
+<br clear="right">
+
+## Lights and layouts
+
+Choose **Open Afterglow…** (⌘O) in the menu bar. Click a light or strip to see which parts of the screen it samples. Drag empty space to rotate the room.
+
+<p>
+  <img src="Docs/Screenshots/manual.png" width="49%" alt="Manual power, brightness, color, and calibration controls for a monitor strip">
+  <img src="Docs/Screenshots/layout.png" width="49%" alt="Editing the endpoints and height of a shelf strip in the 3D room">
+</p>
+
+- **Manual control:** Stop sync or preview. Click a light or choose **All lights**. Changes take effect immediately. Adjusting brightness or color turns the lights on. Choosing a color sets the entire strip to that color.
+- **Sync calibration:** Dim a light or shift its colors warmer or cooler, even while syncing. These settings follow the light across areas on this Mac. When lights share a Hue channel, Afterglow averages their calibration settings.
+- **Edit Layout:** Check the lights to include. Drag a light across the floor plan and use **↕** for height. Drag a strip by either end or choose **Reverse**. Hue controls the shape of strips with a single anchor.
+- **Preview** shows estimated colors until Hue assigns channels on save. **Identify** flashes the physical light once, even before you save.
+
+To sync just one light, leave it checked and clear the others. **Save as New Area** turns on when membership changes. Give the copy a name and click **Create Area**. If you turn that option off, **Save** changes the original area for every app that uses the bridge.
+
+## Sync settings
+
+**Movies**, **Gaming**, and **Ambient** set brightness, transition speed, saturation, and minimum brightness. You can adjust brightness and speed from the menu bar during sync. Open **Settings → Sync** for the other controls.
+
+- **Minimum brightness** is relative to sync brightness. A 20% minimum at 50% brightness keeps the brightest channel at or above 10%. Black frames use neutral white at that level.
+- **Ignore black bars** crops matching dark borders before sampling. It’s on by default. **Prioritize screen edges** gives more weight to colors near the frame edges. Both apply on the next capture.
+- **Restore light settings** saves power, brightness, and color, gradient, or effect in memory before sync. Afterglow checks the area before restoring those settings on stop. It can’t resume a dynamic scene or restore settings after a crash.
+
+## Automation
+
+In **Settings → Automation**, enable launch at login, register **⌃⌥⌘S** to toggle sync, or choose apps that start sync when they fill the selected display. Automatic sync stops when the app loses focus or leaves fullscreen. If you stop manually, Afterglow waits until you switch apps or leave fullscreen.
+
+In [Shortcuts](https://support.apple.com/guide/shortcuts-mac/welcome/mac), search for **Afterglow** to start, stop, or toggle sync. To start sync when launching from Terminal, run `open .build/Afterglow.app --args --start-sync` with Afterglow closed. This requires a previously paired bridge and a saved area.
 
 ## Development
 
-The app uses SwiftUI and AppKit. It requests 256×144 SDR frames at up to 30 FPS, samples a 64×36 grid in linear RGB, and sends color updates at up to 25 Hz. The app has no third-party runtime dependencies.
-
-| Command | What it checks |
-| --- | --- |
-| `make test` | Color sampling, bridge and area selection, and packet encoding |
-| `AFTERGLOW_DTLS_TEST=1 make test` | Adds a loopback test using `/opt/homebrew/opt/openssl@3/bin/openssl` |
-| `make benchmark` | Times color sampling on synthetic frames, excluding capture, networking, and UI |
+Run `make test` for the offline tests. `AFTERGLOW_DTLS_TEST=1 make test` also runs a local DTLS exchange using `/opt/homebrew/opt/openssl@3/bin/openssl`. See [Benchmarks](Benchmarks/README.md) for profiling commands.
 
 ## License
 
-The code is available under the [MIT license](LICENSE). The [icon artwork](Artwork/README.md) has separate terms. Afterglow is an independent project with no affiliation with Philips Hue or Signify.
+[MIT](LICENSE) for the code. The [icon artwork](Artwork/README.md) has separate terms. Afterglow is independent of Philips Hue and Signify.
